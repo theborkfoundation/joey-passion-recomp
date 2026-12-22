@@ -142,29 +142,20 @@ static const char *font_file_lookup(int japanese) {
     static char p[2][1100];
     snprintf(p[japanese], sizeof p[japanese], "%s/fonts/%s", game_dir, japanese ? "jp.ttf" : "regular.ttf");     /* user override */
     FILE *f = fopen(p[japanese], "rb"); if (f) { fclose(f); return p[japanese]; }
-#ifdef __vita__
-    return "app0:fonts/Arimo.ttf";      /* bundled in the VPK; metric-compatible with Arial */
-#elif defined(_WIN32)
-    if (japanese) return "C:\\Windows\\Fonts\\msgothic.ttc";
-    char *base = SDL_GetBasePath();                    /* fonts\Arimo.ttf next to Joey.exe */
-    if (base) {
-        snprintf(p[0], sizeof p[0], "%sfonts\\Arimo.ttf", base); SDL_free(base);
-        f = fopen(p[0], "rb"); if (f) { fclose(f); return p[0]; }
+    if (japanese) {
+        static const char *jp = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc";
+        f = fopen(jp, "rb"); if (f) { fclose(f); return jp; }
+    } else {
+        static const char *fb = "assets/fonts/Arimo.ttf";
+        f = fopen(fb, "rb"); if (f) { fclose(f); return fb; }
     }
-    return "C:\\Windows\\Fonts\\arial.ttf";
-#elif defined(__ANDROID__)
-    if (japanese) return "/system/fonts/NotoSansCJK-Regular.ttc";
-    return "fonts/Arimo.ttf";           /* APK asset: SDL_RWFromFile reads relative paths from the APK */
-#else
-    if (japanese) return "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc";
-    f = fopen("assets/fonts/Arimo.ttf", "rb"); if (f) { fclose(f); return "assets/fonts/Arimo.ttf"; }
-    char *base = SDL_GetBasePath();                    /* Joey.app: Contents/Resources/fonts */
-    if (base) {
-        snprintf(p[0], sizeof p[0], "%sfonts/Arimo.ttf", base); SDL_free(base);
-        f = fopen(p[0], "rb"); if (f) { fclose(f); return p[0]; }
+    static char base[1100];
+    char *b = SDL_GetBasePath();                    /* fonts/Arimo.ttf next to the executable */
+    if (b) {
+        snprintf(base, sizeof base, "%sfonts/Arimo.ttf", b); SDL_free(b);
+        f = fopen(base, "rb"); if (f) { fclose(f); return base; }
     }
-    return "/System/Library/Fonts/Supplemental/Arial.ttf";
-#endif
+    return japanese ? "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc" : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 }
 static const char *font_file(int japanese) {
     static const char *cached[2];
@@ -191,9 +182,6 @@ static TTF_Font *ttf_of(GdiObj *f) {
     int jp = f->charset == 128;
     for (const unsigned char *c = (const unsigned char *)f->face; *c; c++) if (*c >= 0x80) jp = 1;
     int px = f->height < 0 ? -f->height : (f->height ? f->height * 85 / 100 : 13);
-    int host_small_screen(void);
-    if (px <= 12 && host_small_screen()) px++;   /* small text (card descriptions, 11px) is barely legible once 800x600
-                                                    is scaled to a handheld screen: Vita, phones (touchui.c) */
     int style = f->weight >= 600 ? TTF_STYLE_BOLD | (f->italic ? TTF_STYLE_ITALIC : 0) : 0;
     return f->ttf = ttf_cached(jp, px, style);
 }

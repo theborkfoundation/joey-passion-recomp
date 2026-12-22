@@ -6,12 +6,6 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <fcntl.h>
-#ifdef _WIN32
-/* Windows build (mingw-w64): the few POSIX spellings the host layer uses */
-#include <io.h>
-#include <direct.h>
-#define mkdir(path, mode) _mkdir(path)
-#endif
 #ifndef O_BINARY
 #define O_BINARY 0
 #endif

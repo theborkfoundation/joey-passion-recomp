@@ -1,4 +1,4 @@
-/* WINMM: timers and joystick (no joystick yet; on the Vita this is where the buttons can plug in). */
+/* WINMM: timers and joystick (no joystick yet; the gamepad is handled in user32.c). */
 #include "host.h"
 uint32_t host_ticks(void);
 API(timeGetDevCaps, 2) { WR32(A(0), 1); WR32(A(0) + 4, 1000000); return 0; }

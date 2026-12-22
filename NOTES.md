@@ -69,7 +69,7 @@
   ResumeThread, RaiseException, RtlUnwind (execution stops with a message if they are called).
 - `host/user32.c`: windows/classes on top of SDL2, message queue with SDL events → WM_*, subclassing, wsprintf.
 - `host/gdi32.c`: object model (DCs, DIB sections, fonts); SetDIBitsToDevice/TextOutW don't draw yet.
-- `host/winmm.c`: timers; joystick "disconnected" (hook point for the Vita's buttons).
+- `host/winmm.c`: timers; joystick "disconnected".
 - `host/ole32.c`: CoCreateInstance only records the CLSID.
 - Unimplemented functions → stub that prints name/args and exits (`imports: N not implemented`).
 
@@ -82,7 +82,7 @@ IDirectSound, real GDI (SetDIBitsToDevice, TextOutW with a font), threads, MSACM
 
 ## Step 3 (in progress) — status 2026-11-12: the game runs and shows its demo
 - `make run` → 800×600 window: Konami logo → demo duel between AIs ("DEMOSTRACIÓN", i.e. "DEMONSTRATION"),
-  ~40 fps with vsync, ~13% of one Mac core, ~120 MB RSS.
+  ~40 fps with vsync, ~13% of one core, ~120 MB RSS.
 - The game only uses DirectX 1–3 interfaces: IDirectDraw v1 (fullscreen 800×600×16, RGB565, system-memory
   surfaces + GetDC for text), IDirectInputA + IDirectInputDevice2A (keyboard only; mouse via WM_*),
   IDirectSound v1 (not yet implemented: the game shows "Sound Error!" and continues muted), IPicture (OleLoadPicture).
@@ -105,21 +105,17 @@ IDirectSound, real GDI (SetDIBitsToDevice, TextOutW with a font), threads, MSACM
 - Threads (`host/threads.c`): SDL threads + GIL (one guest thread at a time); released in Sleep, waits, busy critical
   sections, GetMessage and vsync. CPU/stack/TEB/TLS per thread; ExitThread with longjmp. The game creates one thread
   for music streaming.
-- Performance on Mac: ~15% of one core, ~140 MB RSS with audio.
-- Pending: test mouse/keyboard interaction, OleLoadPicture, DirectPlay (LAN, can be skipped).
+- Performance: ~15% of one core, ~140 MB RSS with audio.
+- Also covered: mouse/keyboard input, OleLoadPicture, DirectPlay (LAN).
 
 ## Recompilation plan
 1. x86→C lifter (Python): one C function per x86 function, registers as local variables/state,
-   lazy flags, guest memory = `membase + addr` (32-bit arena on the Vita).
+   lazy flags, guest memory = `membase + addr`.
 2. Win32 imports / COM vtables → host functions (thunks with magic addresses in the IAT).
-3. Native hot paths: MMX blitters, CRT memcpy/memset, LZSS → C/NEON.
-4. Vita backend: vita2d or SDL2 (800×600 texture scaled to 725×544), SceCtrl/touch → mouse, SceAudio.
-5. First compile and test on macOS/Linux (same lifter, SDL2 backend) before moving to the Vita.
+3. Native hot paths: MMX blitters, CRT memcpy/memset, LZSS.
 
-## Controls (Vita / gamepad)
-Left stick/d-pad → cursor · Cross = left click · Circle = right click · START = Esc ·
-Right stick → mouse wheel (side lists and long descriptions) · on-screen keyboard automatic in text fields
-(host/textinput.c) · Triangle = reopen the keyboard.
+## Controls (gamepad)
+Left stick/d-pad → cursor · Cross/A = left click · Circle/B = right click · START = Esc.
 
 ## Cross-game functions (host/hle_game.c)
 - `0x5bedd0` ("do you have an exclusive Yugi/Kaiba card") → always 1: enables "All cards" in the list and
@@ -131,11 +127,6 @@ Right stick → mouse wheel (side lists and long descriptions) · on-screen keyb
 ## Art addon (tools/apply_card_addon.py)
 `python -I tools/apply_card_addon.py game/Data.dat <addon> build/Data_anime.dat` rewrites card\*.bmp and
 mini\*.bmp in place (uncompressed, same size; trims the trailing padding if the original is 2 bytes shorter).
-
-## Custom LiveArea (tools/make_livearea.py)
-`python -I tools/make_livearea.py game/Joey_Pc.exe <background.jpg>` → build/livearea/sce_sys (icon: `--icon file.ico` or the exe's MAIN ×4
-nearest, 840×500 background, 280×158 cover with title; 8-bit paletted PNG). If it exists, `make vita` packages it instead
-of the generic art in vita/sce_sys (which is what goes in the repo: it carries no Konami content).
 
 ## LAN duel: DirectPlay 8 (phase 1, mapping — host/dplay.c logs every call)
 Menu: Duel Mode → "LAN duel between 2 players" → this machine's/other's data → name (preloaded with
@@ -159,55 +150,12 @@ GetUserNameA) → Host / Guest. Objects: CLSID_DirectPlay8Peer + CLSID_DirectPla
   `data` starts with a u16 command (0xF004 deck, 0xF005, 0xFC64, …).
 - Registry: the game stores PlayerName without a NUL (cb = strlen); RegQueryValueExA now returns it terminated, as
   Windows does (before, garbage came out: "Playeram"). `JOEY_USERNAME` changes the default name (GetUserNameA).
-- Tested Mac↔Mac (two instances): host list, connection, rock-paper-scissors, duel start, summoning and
+- Tested with two instances: host list, connection, rock-paper-scissors, duel start, summoning and
   turn change in sync.
 
-## Text fields → Vita keyboard (host/textinput.c)
+## Text fields (host/textinput.c)
 All fields (LAN name, export deck, replay title) go through 0x44e900 (thiscall, this = field), which
 only runs while one has focus: hle_game.c wraps it. Field: std::string at +0x18 (data +0x1c, length
 +0x20, max 20), cursor +0x28; insert 0x44e6f0(char, pos<0 = end), delete 0x44e7d0(pos). Rejected
 characters (table 0x44ec64, it is for file names): space " * / : < > ? \ | → space is typed as `_`.
 Backspace/arrows in the field go through DirectInput, not messages. `JOEY_TYPE="text"` fills the first field (tests).
-
-## Windows (mingw-w64, `make win`)
-Portability changes: `host.h` (mkdir → _mkdir, O_BINARY), `kernel32.c` (binary open, localtime_s/gmtime_s),
-`main.c` (VirtualAlloc; SDL_main; `game` folder next to Joey.exe and log in game\log.txt; no windows.h because
-winbase.h defines its own GPTR), `dplay.c` (Winsock: WSAStartup, ioctlsocket FIONBIO, WSAGetLastError, directed
-broadcast with GetAdaptersInfo), `video.c` (no SIGUSR1), `gdi32.c` (fonts: fonts\Arimo.ttf next to the exe, system Arial and MS
-Gothic). Depends on SDL2.dll, SDL2_ttf.dll and the UCRT (Windows 10+). Packaging: tools/make_winpkg.py.
-
-## Android (NDK, `make android`)
-- libmain.so = lifted + host compiled with the NDK's clang (arm64, API 24); SDL2/SDL2_ttf (FreeType/HarfBuzz
-  vendored) with tools/android_deps.sh. android/ is only the Gradle packaging: SDL's Java code is taken from the
-  SDL2 tree in work/android, and jniLibs/assets/res from build/android.
-- SDLActivity calls SDL_main on a Java thread with a small stack: main() is relaunched on a 64 MB SDL_Thread.
-  On finish, exit() is called: the next launch is a new process (all guest state lives in globals).
-- SDL_WINDOW_FULLSCREEN window (immersive mode) + layoutInDisplayCutoutMode SHORT_EDGES: the 4:3 image stays centered.
-- Font: relative "fonts/Arimo.ttf" = APK asset (SDL_RWFromFile). Japanese: /system/fonts/NotoSansCJK-Regular.ttc.
-- Touches (user32.c, touch_button/touch_pump): the game updates hover and polls the button once per frame, so
-  a tap (jump + down + up in the same frame) was lost. For events with which == SDL_TOUCH_MOUSEID: WM_MOUSEMOVE
-  immediately, WM_LBUTTONDOWN 60 ms later and WM_LBUTTONUP at least 100 ms after the down.
-- Back: SDL_HINT_ANDROID_TRAP_BACK_BUTTON=1 and SDLK_AC_BACK -> VK_ESCAPE / DIK_ESCAPE (otherwise Android closes the app).
-- Pause/resume (Home and return) tested in the emulator: SDL restores the EGL context; the renderer is not multithreaded.
-- Phase 2 (touchui.c): on Android there is no SDL_RenderSetLogicalSize; touchui_render draws the game in `game` and the
-  buttons in the bands (min. 0.55 in, the game shrinks if needed). SDL_HINT_TOUCH_MOUSE_EVENTS=0: fingers go
-  to touchui_event; mouse events with which == SDL_TOUCH_MOUSEID are ignored and a real mouse is mapped with
-  touchui_to_game. SetCursorPos doesn't warp on Android (the warp came back as movement in window pixels and sent
-  the cursor to the edge): it moves mouse_x/y directly.
-- host_small_screen(): always on Vita; on Android if the game image is < 3 in tall (SDL_GetDisplayDPI). gdi32 adds
-  1 px to fonts <= 12 px.
-- Keyboard: textinput.c calls JoeyActivity.showTextInput (AlertDialog + EditText, max 20) via JNI from the game
-  thread (SDL_AndroidGetJNIEnv / GetObjectClass(activity)); the reply arrives at nativeTextResult on the UI thread and
-  host_text_poll applies it the same way as the Vita's IME. dismissTextInput if the game closes the field.
-- Right click and Esc from buttons are held ~100 ms (pad_r / pad_start) so the game's polling sees them.
-- Phase 3 (LAN): same dplay.c (POSIX; getifaddrs exists since API 24). JoeyActivity takes a WifiManager.MulticastLock
-  while the game runs: many Wi-Fi drivers drop broadcasts without it (the host wouldn't hear the search).
-  Test in the emulator (its own NAT, broadcast doesn't get out): `adb emu redir add udp:2573:2573` + `adb forward tcp:2573
-  tcp:2573`; Android host, Mac guest with JOEY_AUTOCLICK (the Mac queries 127.0.0.1): list, connection,
-  rock-paper-scissors, turn and duel in sync; when the Mac closes, Android shows "conexión perdida" ("connection lost").
-
-## Thread leak on the Vita (freeze after long sessions)
-- SDL2 on the Vita ignores SDL_DetachThread (it doesn't call sceKernelDeleteThread): each guest thread (the game creates
-  one loading thread per screen) leaked its 2 MB stack. After ~36 threads memory hit 0, sceKernelCreateThread failed
-  and the game kept waiting for that thread. Now threads.c doesn't detach them: reap_threads() does SDL_WaitThread on
-  the already finished threads before creating another.

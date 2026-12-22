@@ -84,9 +84,7 @@ static int thread_main(void *arg) {
     SDL_UnlockMutex(gil);
     return 0;
 }
-/* Join host threads whose guest code has finished. They are not detached: SDL's Vita backend never deletes a
- * detached thread, so each one leaked its 2 MB stack and a long session (one loader thread per screen) ran
- * the Vita out of memory until thread creation failed and the game froze. */
+/* Join host threads whose guest code has finished: each thread's SDL stack is freed when joined. */
 static GThread *live_threads;
 static void reap_threads(void) {
     for (GThread **pp = &live_threads; *pp; ) {

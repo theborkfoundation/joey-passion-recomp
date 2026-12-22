@@ -17,9 +17,5 @@ screen.bmp
 /.venv/
 __pycache__/
 *.pyc
-.DS_Store
 /addon/
 /pics/
-/android/.gradle/
-/android/app/build/
-/android/local.properties

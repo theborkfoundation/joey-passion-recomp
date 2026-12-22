@@ -215,7 +215,7 @@ API(Surf_SetColorKey, 3) {          /* flags, DDCOLORKEY* */
 }
 API(Surf_GetColorKey, 3) { Surf *s = THIS_HOST(Surf); if (!s->has_ck) return DDERR_NOTFOUND; WR32(A(2), s->ck_lo); WR32(A(2) + 4, s->ck_hi); return DD_OK; }
 /* Release frees the surface when the last reference goes (the game creates and drops sprite and card
- * surfaces all the time; leaking them exhausted the Vita's guest heap after a duel or two). */
+ * surfaces all the time; leaking them exhausted the guest heap after a duel or two). */
 static void surf_destroy(Surf *s) {
     if (s->back) {                  /* a complex primary owns its back buffer */
         Surf *b = com_host(s->back);

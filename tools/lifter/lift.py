@@ -1,7 +1,7 @@
 """x86 (32-bit, MSVC code) -> C static lifter for Joey_Pc.exe.
 
 Usage:
-  python -I tools/lifter/lift.py game/Joey_Pc.exe work/exe/scan.json.funcs.json OUT_DIR [addr ...|--all]
+  python -I tools/lifter/lift.py game/Joey_Pc.exe work/exe/funcs.json OUT_DIR [addr ...|--all]
 
 Writes OUT_DIR/lifted.c (one C function per guest function + registration table)
 and OUT_DIR/image.bin (memory-mapped PE image, loaded at the image base).
@@ -745,8 +745,10 @@ class Lifter:
                "#define SPILLF do { ctx->cf=cf; ctx->zf=zf; ctx->sf=sf; ctx->of=of; ctx->pf=pf; } while (0)",
                "#define RELOADF do { cf=ctx->cf; zf=ctx->zf; sf=ctx->sf; of=ctx->of; pf=ctx->pf; } while (0)",
                "#define TRACE(a) do { if (x86_trace_buf) { SPILL; x86_trace_rec(ctx, a); } } while (0)",
+               '#if defined(__clang__)',
                '#pragma clang diagnostic ignored "-Wunused-label"',
-               '#pragma clang diagnostic ignored "-Wunused-but-set-variable"', ""]
+               '#pragma clang diagnostic ignored "-Wunused-but-set-variable"',
+               '#endif', ""]
         hdr += [f"void f_{f:x}(CPU *ctx);" for f in sorted(lifted)]
         for r in sorted(refs):
             hdr.append(f"#define f_{r:x}_or_call(ctx, t) f_{r:x}(ctx)" if r in lifted and r not in self.hle else f"#define f_{r:x}_or_call(ctx, t) x86_call(ctx, t)")

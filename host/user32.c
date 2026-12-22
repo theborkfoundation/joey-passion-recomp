@@ -74,10 +74,6 @@ API(GetSystemMetrics, 1) {
 static int sdl_ready;
 static void sdl_init(void) {
     if (sdl_ready) return;
-    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");      /* back is Esc (game menu), not "close the app" */
-#ifdef __ANDROID__
-    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");            /* fingers go to touchui.c (game area + side buttons) */
-#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_TIMER | SDL_INIT_GAMECONTROLLER) != 0) { hlog("SDL_Init: %s\n", SDL_GetError()); exit(1); }
     sdl_ready = 1;
 }
@@ -113,17 +109,8 @@ API(CreateWindowExA, 12) {      /* exstyle, class, title, style, x, y, w, h, par
          cn, w->title, w->style, w->exstyle, x, y, ww, hh, w->cw, w->ch, w->hwnd);
     if (!(w->style & WS_CHILD)) {
         sdl_init();
-#ifdef __vita__
-        /* the Vita has one 960x544 framebuffer: the renderer letterboxes the 800x600 game into it */
-        w->sdl = SDL_CreateWindow("Joey", 0, 0, 960, 544, SDL_WINDOW_HIDDEN);
-#elif defined(__ANDROID__)
-        /* immersive full screen (no status / navigation bars); the renderer letterboxes the 4:3 game */
-        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-        w->sdl = SDL_CreateWindow("Joey", 0, 0, 800, 600, SDL_WINDOW_HIDDEN | SDL_WINDOW_FULLSCREEN);
-#else
         w->sdl = SDL_CreateWindow(w->title[0] ? w->title : "Joey", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                   w->cw > 0 ? w->cw : 800, w->ch > 0 ? w->ch : 600, SDL_WINDOW_HIDDEN);
-#endif
         if (!main_wnd) main_wnd = w;
     }
     /* CREATESTRUCTA on the guest heap */
@@ -254,12 +241,7 @@ static int cursor_count = 0;
 API(ShowCursor, 1) { cursor_count += A(0) ? 1 : -1; if (sdl_ready) SDL_ShowCursor(cursor_count >= 0); return (uint32_t)cursor_count; }
 static int mouse_x, mouse_y;
 API(SetCursorPos, 2) {
-#ifdef __ANDROID__
-    /* no pointer to warp on a touch screen (and window pixels are not game pixels): move the game's cursor */
-    if (main_wnd) { int x, y; client_origin(main_wnd, &x, &y); mouse_x = (int32_t)A(0) - x; mouse_y = (int32_t)A(1) - y; }
-#else
     if (main_wnd && main_wnd->sdl) { int x, y; client_origin(main_wnd, &x, &y); SDL_WarpMouseInWindow(main_wnd->sdl, (int32_t)A(0) - x, (int32_t)A(1) - y); }
-#endif
     return 1;
 }
 API(GetCursorPos, 1) {
@@ -306,7 +288,7 @@ static uint32_t vk_of(SDL_Keycode k) {
     return 0;
 }
 
-/* gamepad (Vita buttons, or any controller on desktop) drives a virtual mouse */
+/* gamepad (any controller) drives a virtual mouse */
 static SDL_GameController *pad;
 static int pad_l, pad_r, pad_start;
 /* Touch screen taps. On a PC the cursor always rests on a button before it is clicked, and a click lasts longer
@@ -324,20 +306,6 @@ static uint32_t pad_last_ms;
 static uint32_t mk_state(void);
 static void post_wheel(uint32_t h, int notches) {
     post(h, 0x20A, (uint32_t)(int16_t)(notches * 120) << 16 | mk_state(), (uint32_t)(mouse_y << 16 | (mouse_x & 0xFFFF)));
-}
-static uint32_t rstick_next;
-/* Right stick: up/left scroll back, down/right scroll forward; repeat rate grows with the tilt. */
-static __attribute__((unused)) void rstick_pump(uint32_t h) {
-    if (!pad) return;
-    float rx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX) / 32768.f;
-    float ry = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY) / 32768.f;
-    float m = fabsf(rx) > fabsf(ry) ? rx : ry;
-    if (fabsf(m) < 0.35f) { rstick_next = 0; return; }
-    uint32_t now = SDL_GetTicks();
-    if (rstick_next && now < rstick_next) return;
-    post_wheel(h, m < 0 ? 1 : -1);
-    float t = (fabsf(m) - 0.35f) / 0.65f; if (t > 1) t = 1;
-    rstick_next = now + (uint32_t)(260 - 190 * t);       /* 260 ms at the threshold .. 70 ms at full tilt */
 }
 int host_pad_start(void) { return pad_start; }      /* START -> Escape in DirectInput too */
 
@@ -405,58 +373,12 @@ static void touch_button(uint32_t h, int down) {
     }
 }
 
-/* ---- the Android touch layer (touchui.c) drives the game through these; coordinates are game pixels */
-static int rclick_pending, esc_pending; static uint32_t rclick_due, esc_due;
-static void hold_pump(uint32_t h) {
-    uint32_t now = SDL_GetTicks();
-    if (rclick_pending && (int32_t)(now - rclick_due) >= 0) {
-        rclick_pending = 0; pad_r = 0;
-        post(h, 0x205, mk_state(), (uint32_t)(mouse_y << 16 | (mouse_x & 0xFFFF)));
-    }
-    if (esc_pending && (int32_t)(now - esc_due) >= 0) {
-        esc_pending = 0; pad_start = 0; keystate[0x1B] = 0;
-        post(h, 0x101, 0x1B, 0xC0000001u);
-    }
-}
-void host_touch_hover(int x, int y) {
-    if (!main_wnd) return;
-    mouse_x = x; mouse_y = y; touch_mode = 1;
-    post(main_wnd->hwnd, 0x200, mk_state(), (uint32_t)(y << 16 | (x & 0xFFFF)));
-}
-void host_touch_click(int x, int y) {
-    if (!main_wnd) return;
-    mouse_x = x; mouse_y = y; touch_mode = 1;
-    touch_button(main_wnd->hwnd, 1); touch_button(main_wnd->hwnd, 0);
-}
-void host_right_click(void) {           /* at the cursor, held a few frames like a tap */
-    if (!main_wnd || rclick_pending) return;
-    pad_r = 1; rclick_pending = 1; rclick_due = SDL_GetTicks() + TOUCH_CLICK_MS;
-    post(main_wnd->hwnd, 0x204, mk_state(), (uint32_t)(mouse_y << 16 | (mouse_x & 0xFFFF)));
-}
-void host_escape(void) {                /* Esc for both the message queue and DirectInput */
-    if (!main_wnd || esc_pending) return;
-    pad_start = 1; keystate[0x1B] = 0x80; esc_pending = 1; esc_due = SDL_GetTicks() + 120;
-    post(main_wnd->hwnd, 0x100, 0x1B, 1);
-}
-void host_wheel(int notches) { if (main_wnd) post_wheel(main_wnd->hwnd, notches); }
-int host_mouse_x(void) { return mouse_x; }
-int host_mouse_y(void) { return mouse_y; }
-
 void host_pump_events(void) {
     if (!sdl_ready || !main_wnd) return;
     uint32_t h = main_wnd->hwnd;
     SDL_Event e;
     autoclick(h);
-    void host_text_poll(void); int host_text_ime_open(void);
-    host_text_poll();
     touch_pump(h);
-    hold_pump(h);
-#if defined(__vita__) || defined(__ANDROID__)
-    rstick_pump(h);
-#endif
-#ifdef __ANDROID__
-    void touchui_pump(void); touchui_pump();
-#endif
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT: post(h, 0x10, 0, 0); break;                                   /* WM_CLOSE */
@@ -465,33 +387,14 @@ void host_pump_events(void) {
             else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) { post(h, 0x1C, 1, 0); post(h, 0x06, 1, 0); }
             else if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) { post(h, 0x1C, 0, 0); post(h, 0x06, 0, 0); }
             break;
-#ifdef __ANDROID__
-        case SDL_FINGERDOWN: case SDL_FINGERUP: case SDL_FINGERMOTION: {
-            int touchui_event(const SDL_Event *ev);
-            if (!host_text_ime_open()) touchui_event(&e);
-            break; }
-#endif
         case SDL_MOUSEMOTION:
-            if (getenv("JOEY_AUTOCLICK") || host_text_ime_open()) break;     /* scripted input: ignore the real mouse */
-#ifdef __ANDROID__
-            if (e.motion.which == SDL_TOUCH_MOUSEID) break;                  /* fingers: touchui.c */
-#endif
+            if (getenv("JOEY_AUTOCLICK")) break;     /* scripted input: ignore the real mouse */
             mouse_x = e.motion.x; mouse_y = e.motion.y;
-#ifdef __ANDROID__
-            { void touchui_to_game(int *x, int *y); touchui_to_game(&mouse_x, &mouse_y); }     /* a real mouse (DeX, Chromebook) */
-#endif
             post(h, 0x200, mk_state(), (uint32_t)(mouse_y << 16 | (mouse_x & 0xFFFF)));
             break;
         case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: {
-            if (host_text_ime_open()) break;            /* touches belong to the on-screen keyboard */
-#ifdef __ANDROID__
-            if (e.button.which == SDL_TOUCH_MOUSEID) break;
-#endif
             int down = e.type == SDL_MOUSEBUTTONDOWN;
             mouse_x = e.button.x; mouse_y = e.button.y;
-#ifdef __ANDROID__
-            { void touchui_to_game(int *x, int *y); touchui_to_game(&mouse_x, &mouse_y); }
-#endif
             touch_mode = e.button.which == SDL_TOUCH_MOUSEID;
             if (touch_mode && e.button.button == SDL_BUTTON_LEFT) { touch_button(h, down); break; }
             uint32_t m = e.button.button == SDL_BUTTON_LEFT ? 0x201 : e.button.button == SDL_BUTTON_RIGHT ? 0x204 : 0x207;
@@ -512,15 +415,11 @@ void host_pump_events(void) {
             if (!pad) { pad = SDL_GameControllerOpen(e.cdevice.which); hlog("gamepad: %s\n", pad ? SDL_GameControllerName(pad) : "?"); }
             break;
         case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP: {
-            if (host_text_ime_open()) break;
             int down = e.type == SDL_CONTROLLERBUTTONDOWN;
             uint32_t lp = (uint32_t)(mouse_y << 16 | (mouse_x & 0xFFFF));
             switch (e.cbutton.button) {
             case SDL_CONTROLLER_BUTTON_A: pad_l = down; post(h, down ? 0x201 : 0x202, mk_state(), lp); break;   /* Cross  */
             case SDL_CONTROLLER_BUTTON_B: pad_r = down; post(h, down ? 0x204 : 0x205, mk_state(), lp); break;   /* Circle */
-#if defined(__vita__) || defined(__ANDROID__)
-            case SDL_CONTROLLER_BUTTON_Y: if (down) { void host_text_reopen(void); host_text_reopen(); } break;   /* Triangle: keyboard again */
-#endif
             case SDL_CONTROLLER_BUTTON_START:
                 pad_start = down; keystate[0x1B] = down ? 0x80 : 0;
                 post(h, down ? 0x100 : 0x101, 0x1B, down ? 1u : 0xC0000001u);
@@ -530,7 +429,7 @@ void host_pump_events(void) {
         }
     }
     /* analog stick / d-pad -> cursor motion */
-    if (pad && !host_text_ime_open()) {
+    if (pad) {
         uint32_t now = host_ticks(), dt = pad_last_ms ? now - pad_last_ms : 0;
         pad_last_ms = now;
         if (dt > 100) dt = 100;

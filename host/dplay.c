@@ -11,44 +11,21 @@
  * What the game uses (see NOTES.md): Initialize, GetSPCaps, SetPeerInfo, Host, EnumHosts, CancelAsyncOperation,
  * Connect, SendTo, GetPeerInfo, Close, Address::SetSP/AddComponent/Duplicate; messages CREATE_PLAYER,
  * DESTROY_PLAYER, RECEIVE, TERMINATE_SESSION, ASYNC_OP_COMPLETE, CONNECT_COMPLETE, ENUM_HOSTS_RESPONSE. */
-#ifdef _WIN32
-#define _WIN32_WINNT 0x0600              /* inet_pton / inet_ntop */
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <iphlpapi.h>
-#undef GPTR                              /* winbase.h has its own */
-#undef S_OK
-#endif
 #include "host.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <strings.h>
 #include <unistd.h>
-#ifndef _WIN32
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <arpa/inet.h>
-#endif
-#ifdef _WIN32
-#define SOCK_ERR() WSAGetLastError()
-#define WOULD_BLOCK(e) ((e) == WSAEWOULDBLOCK)
-#define IN_PROGRESS(e) ((e) == WSAEWOULDBLOCK || (e) == WSAEINPROGRESS || (e) == WSAEALREADY)
-#define closesock closesocket
-#else
+#include <ifaddrs.h>
+#include <net/if.h>
 #define SOCK_ERR() errno
 #define WOULD_BLOCK(e) ((e) == EAGAIN || (e) == EWOULDBLOCK)
 #define IN_PROGRESS(e) ((e) == EINPROGRESS || (e) == EALREADY)
 #define closesock close
-#endif
-#if defined(__vita__)
-#include <psp2/sysmodule.h>
-#include <psp2/net/net.h>
-#include <psp2/net/netctl.h>
-#elif !defined(_WIN32)
-#include <ifaddrs.h>
-#include <net/if.h>
-#endif
 
 #define S_OK 0
 #define DPNSUCCESS_PENDING 0x0015000Eu
@@ -113,35 +90,7 @@ static uint32_t guest_wstr(const char *s) {
 }
 static uint32_t now_ms(void) { uint32_t host_ticks(void); return host_ticks(); }
 static void set_nonblock(int fd) {
-#ifdef __vita__
-    int one = 1; setsockopt(fd, SOL_SOCKET, SO_NONBLOCK, (void *)&one, sizeof one);
-#elif defined(_WIN32)
-    u_long one = 1; ioctlsocket(fd, FIONBIO, &one);
-#else
     int fl = fcntl(fd, F_GETFL, 0); fcntl(fd, F_SETFL, fl | O_NONBLOCK);
-#endif
-}
-/* The Vita needs its network module loaded and started before the first socket. */
-static int net_ready(void) {
-#ifdef __vita__
-    static int state;                    /* 0 untried, 1 ok, -1 failed */
-    if (state) return state > 0;
-    sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
-    static char mem[1024 * 1024];
-    SceNetInitParam ip = {mem, sizeof mem, 0};
-    int r = sceNetInit(&ip);
-    if (r < 0 && r != (int)0x80410110 /* already initialized */) { hlog("dplay: sceNetInit failed 0x%08x\n", r); state = -1; return 0; }
-    r = sceNetCtlInit();
-    if (r < 0 && r != (int)0x80412102) { hlog("dplay: sceNetCtlInit failed 0x%08x\n", r); state = -1; return 0; }
-    SceNetCtlInfo info;
-    if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &info) >= 0) hlog("dplay: network up, ip %s\n", info.ip_address);
-    else hlog("dplay: network module up, but no IP (Wi-Fi off?)\n");
-    state = 1;
-#elif defined(_WIN32)
-    static int started;
-    if (!started) { WSADATA w; if (WSAStartup(MAKEWORD(2, 2), &w) != 0) { hlog("dplay: WSAStartup failed\n"); return 0; } started = 1; }
-#endif
-    return 1;
 }
 static void close_fd(int *fd) { if (*fd >= 0) closesock(*fd); *fd = -1; }
 
@@ -250,21 +199,6 @@ static void enum_send(Peer *p) {
     struct sockaddr_in a = {0}; a.sin_family = AF_INET; a.sin_port = htons((uint16_t)p->port);
     a.sin_addr.s_addr = htonl(INADDR_BROADCAST); sendto(p->udp, (const void *)q, sizeof q, 0, (struct sockaddr *)&a, sizeof a);
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); sendto(p->udp, (const void *)q, sizeof q, 0, (struct sockaddr *)&a, sizeof a);
-#if defined(_WIN32)
-    ULONG sz = 0;                        /* directed broadcast of every adapter's subnet */
-    GetAdaptersInfo(NULL, &sz);
-    IP_ADAPTER_INFO *ai = sz ? malloc(sz) : NULL;
-    if (ai && GetAdaptersInfo(ai, &sz) == NO_ERROR)
-        for (IP_ADAPTER_INFO *x = ai; x; x = x->Next)
-            for (IP_ADDR_STRING *ip = &x->IpAddressList; ip; ip = ip->Next) {
-                struct in_addr i4, m4;
-                if (inet_pton(AF_INET, ip->IpAddress.String, &i4) == 1 && inet_pton(AF_INET, ip->IpMask.String, &m4) == 1 && i4.s_addr) {
-                    a.sin_addr.s_addr = i4.s_addr | ~m4.s_addr;
-                    sendto(p->udp, (const void *)q, sizeof q, 0, (struct sockaddr *)&a, sizeof a);
-                }
-            }
-    free(ai);
-#elif !defined(__vita__)
     struct ifaddrs *ifs, *i;             /* directed broadcasts: 255.255.255.255 does not leave every interface */
     if (getifaddrs(&ifs) == 0) {
         for (i = ifs; i; i = i->ifa_next)
@@ -274,16 +208,6 @@ static void enum_send(Peer *p) {
             }
         freeifaddrs(ifs);
     }
-#else
-    SceNetCtlInfo ip, mask;              /* directed broadcast of the Wi-Fi subnet */
-    if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &ip) >= 0 && sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_NETMASK, &mask) >= 0) {
-        struct in_addr i4, m4;
-        if (inet_pton(AF_INET, ip.ip_address, &i4) == 1 && inet_pton(AF_INET, mask.netmask, &m4) == 1) {
-            a.sin_addr.s_addr = i4.s_addr | ~m4.s_addr;
-            sendto(p->udp, (const void *)q, sizeof q, 0, (struct sockaddr *)&a, sizeof a);
-        }
-    }
-#endif
 }
 static void enum_response(Peer *p, const uint8_t *r, int n, struct sockaddr_in *from) {
     if (n < RESP_SIZE || memcmp(r, RMAGIC, 8) || memcmp(r + 8, p->app_guid, 16)) return;
@@ -428,7 +352,6 @@ static uint32_t peer_call(CPU *ctx, int m) {
         return S_OK;
     case P_HOST: {                       /* appdesc, device addrs[], count, security, credentials, player ctx, flags */
         uint32_t ad = A(1);
-        if (!net_ready()) return DPNERR_NOCONNECTION;
         memcpy(p->app_guid, GPTR(ad + 0x18), 16);
         for (int i = 0; i < 16; i++) p->inst_guid[i] = (uint8_t)(rand() ^ (now_ms() >> (i % 4 * 8)));
         p->port = DEFAULT_PORT;
@@ -446,7 +369,6 @@ static uint32_t peer_call(CPU *ctx, int m) {
         ev_create_player(p, p->my_id);
         break; }
     case P_ENUMHOSTS: {                  /* appdesc, host addr, device addr, data, size, count, retry, timeout, uctx, *handle, flags */
-        if (!net_ready()) return DPNERR_NOCONNECTION;
         memcpy(p->app_guid, GPTR(A(1) + 0x18), 16);
         Addr *ha = com_host(A(2));
         p->port = ha && ha->has_port ? ha->port : DEFAULT_PORT;

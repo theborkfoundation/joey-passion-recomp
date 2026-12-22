@@ -31,7 +31,7 @@ void hle_game_register(void) {
     x86_register(0x44e900u, hle_text_field);
 }
 
-/* 0x44e900: the shared text-field routine (runs only while a field is focused) -> on-screen keyboard */
+/* 0x44e900: the shared text-field routine (runs only while a field is focused) -> scripted input hook */
 void f_44e900(CPU *ctx);
 void host_text_field(CPU *ctx);
 static void hle_text_field(CPU *ctx) { host_text_field(ctx); f_44e900(ctx); }

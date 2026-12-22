@@ -1,4 +1,4 @@
-"""Differential test: original x86 (Unicorn) vs. lifted C (libdifftest.dylib), function by function.
+"""Differential test: original x86 (Unicorn) vs. lifted C (libdifftest.so), function by function.
 
 Usage:
   python -I tools/difftest.py [--jobs N] [--seeds K] [--funcs 0x..,0x..] [--limit N] OUT.json
@@ -65,7 +65,7 @@ class TraceRec(ctypes.Structure):
 
 
 class Harness:
-    """Reference (Unicorn) and lifted (dylib) execution of one guest function from identical state."""
+    """Reference (Unicorn) and lifted (shared library) execution of one guest function from identical state."""
 
     def __init__(self, build_dir=BUILD):
         from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_PROT_READ, UC_PROT_WRITE
@@ -73,7 +73,7 @@ class Harness:
         from unicorn import x86_const as U
         self.U = U
         self.base, self.img, self.t0, self.t1 = base, img, t0, t1 = image_layout()
-        lib = self.lib = ctypes.CDLL(os.path.join(build_dir, "libdifftest.dylib"))
+        lib = self.lib = ctypes.CDLL(os.path.join(build_dir, "libdifftest.so"))
         lib.difftest_run.argtypes = [ctypes.c_uint32, ctypes.POINTER(CPU)]
         lib.difftest_fatal_what.restype = ctypes.c_char_p
         self.arena = (ctypes.c_uint8 * ARENA)()

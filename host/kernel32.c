@@ -18,7 +18,7 @@ int galloc_region(uint32_t p, uint32_t *base, uint32_t *size);
 #define FAKE_DIR "C:\\JOEY"
 
 /* Read-only files get a 128 KB read-ahead buffer and a logical position: the game reads its archives
- * through the CRT's 4 KB stdio buffer, and every syscall on the Vita's memory card costs ~0.1-0.3 ms. */
+ * through the CRT's 4 KB stdio buffer, and every small read syscall costs ~0.1-0.3 ms. */
 typedef struct { int fd, ro; int64_t pos, buf_off; uint32_t buf_len; uint8_t *buf; } HFile;
 #define RA_SIZE (128 * 1024)
 static uint32_t std_handles[3];
@@ -288,11 +288,7 @@ static void systemtime(uint32_t p, struct tm *tm, int ms) {
     WR16(p + 8, tm->tm_hour); WR16(p + 10, tm->tm_min); WR16(p + 12, tm->tm_sec); WR16(p + 14, ms);
 }
 static void tm_of(time_t s, struct tm *tm, int local) {
-#ifdef _WIN32
-    if (local) localtime_s(tm, &s); else gmtime_s(tm, &s);
-#else
     if (local) localtime_r(&s, tm); else gmtime_r(&s, tm);
-#endif
 }
 API(GetLocalTime, 1) { struct timeval t; gettimeofday(&t, NULL); struct tm tm; tm_of(t.tv_sec, &tm, 1); systemtime(A(0), &tm, t.tv_usec / 1000); return 0; }
 API(GetSystemTime, 1) { struct timeval t; gettimeofday(&t, NULL); struct tm tm; tm_of(t.tv_sec, &tm, 0); systemtime(A(0), &tm, t.tv_usec / 1000); return 0; }

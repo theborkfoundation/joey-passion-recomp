@@ -1,7 +1,7 @@
 """Locate the first diverging instruction for difftest failures using per-instruction traces.
 
 Usage: python -I tools/difftrace.py work/difftest/all.json OUT.json [--max N] [--status mismatch,fatal]
-Needs build/trace/libdifftest.dylib (make lift-trace).
+Needs build/trace/libdifftest.so (make lift-trace).
 """
 import sys, os, json, argparse, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

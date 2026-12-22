@@ -1,4 +1,4 @@
-/* Portable MMX semantics on uint64_t. Hot blitters will get native NEON replacements later. */
+/* Portable MMX semantics on uint64_t. Hot blitters can be replaced with native implementations later. */
 #ifndef X86MMX_H
 #define X86MMX_H
 #include <stdint.h>

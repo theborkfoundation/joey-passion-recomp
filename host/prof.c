@@ -36,12 +36,7 @@ static int sampler(void *arg) {
     (void)arg;
     uint32_t last = SDL_GetTicks();
     for (;;) {
-#ifdef __vita__
-        extern int sceKernelDelayThread(unsigned int usec);
-        sceKernelDelayThread(500);
-#else
-        SDL_Delay(1);
-#endif
+    SDL_Delay(1);
         uint32_t a = x86_prof_cur;
         count(a ? a : 3); total++;
         if (SDL_GetTicks() - last >= 10000) { report(); last = SDL_GetTicks(); }
