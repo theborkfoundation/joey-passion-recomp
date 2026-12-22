@@ -108,6 +108,22 @@ IDirectSound, real GDI (SetDIBitsToDevice, TextOutW with a font), threads, MSACM
 - Performance: ~15% of one core, ~140 MB RSS with audio.
 - Also covered: mouse/keyboard input, OleLoadPicture, DirectPlay (LAN).
 
+## Linux arm64 cross build (zig)
+- `make -j10 arm64` compiles the lifted C and host/runtime layer with
+  `zig cc -target aarch64-linux-gnu.2.39` into `build/arm64/joey`. Lifted sources are still generated once in
+  `build/all/` and compiled per target into `build/arm64/obj/`.
+- zig supplies the compiler and glibc headers/libraries; the sysroot only supplies arm64 SDL2/SDL2_ttf
+  headers, link libraries and pkg-config files. `tools/fetch-arm64-sysroot.sh` (used automatically by the
+  `arm64` target, or via `make sysroot`) downloads Ubuntu 24.04 arm64 `.deb` packages pinned by SHA-256
+  (SDL2/SDL2_ttf plus their private `.pc` dev dependencies) into `.sysroot-arm64/`.
+- Cross pkg-config is restricted to the sysroot (`PKG_CONFIG_SYSROOT_DIR`, `PKG_CONFIG_LIBDIR`, empty
+  `PKG_CONFIG_PATH`), and the multiarch include directory (`usr/include/aarch64-linux-gnu`, which holds
+  `SDL2/_real_SDL_config.h`) is added explicitly.
+- `-fno-sanitize=all` is passed to zig cc because zig 0.17 instruments C with UBSan by default.
+- Default target matches Ubuntu 24.04's glibc 2.39; override with `ZIG_TARGET=...` and `SYSROOT=...`.
+  Verified: native `host` still builds, and `arm64` produces an AArch64 ELF with NEEDED
+  `libSDL2_ttf-2.0.so.0`, `libSDL2-2.0.so.0`, `libm.so.6`, `libc.so.6`.
+
 ## Recompilation plan
 1. x86→C lifter (Python): one C function per x86 function, registers as local variables/state,
    lazy flags, guest memory = `membase + addr`.

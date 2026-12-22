@@ -69,6 +69,32 @@ Useful options:
 - `JOEY_LCID`: changes the reported language.
 - `JOEY_FONT` / `JOEY_FONT_JP`, or `game/fonts/{regular,jp}.ttf`: change the fonts.
 
+### Cross-compiling for Linux arm64 (zig)
+
+Requirements: [zig](https://ziglang.org/download/) in `PATH` (tested with 0.17.1), plus `pkg-config`, `curl` and `dpkg-deb`. No arm64 C toolchain or SDL2 development packages are needed.
+
+```sh
+make lift
+make -j10 arm64          # -> build/arm64/joey (aarch64 ELF)
+```
+
+`make arm64` compiles the lifted code and host layer with `zig cc -target aarch64-linux-gnu.2.39`
+and links against an arm64 SDL2/SDL2_ttf sysroot. If `.sysroot-arm64` is missing, the build fetches it
+automatically using `tools/fetch-arm64-sysroot.sh`; you can also run `make sysroot` yourself. The script
+downloads pinned Ubuntu 24.04 arm64 SDL2/SDL2_ttf development packages (verified by SHA-256) into
+`.sysroot-arm64/` (git-ignored). zig supplies the C compiler and glibc; the sysroot only provides arm64 SDL2
+headers, link libraries and pkg-config files.
+
+Override the target glibc or point at an existing sysroot:
+
+```sh
+make -j10 arm64 ZIG_TARGET=aarch64-linux-gnu.2.39 SYSROOT=/path/to/arm64-sysroot
+```
+
+The default target matches Ubuntu 24.04 (glibc 2.39). On the arm64 target, install the SDL2 runtime packages
+(`libsdl2-2.0-0` and `libsdl2-ttf-2.0-0` on Debian/Ubuntu) and run `build/arm64/joey game` with the game files
+in `game/` (or pass another game directory).
+
 ## Controls
 
 You play with mouse and keyboard as on the original PC game. A connected gamepad moves the cursor and clicks.
@@ -112,7 +138,7 @@ Then use `build/Data_anime.dat` as `Data.dat`.
 | Path | Contents |
 |---|---|
 | `tools/lifter/` | function discovery, the x86→C translator, and the list of functions replaced by native code (`hle.txt`) |
-| `tools/` | `Data.dat`/`Voice.dat` extractors (KCEJYUGI + LZSS), `.yga` sprites, card database, differential tests, card art addon |
+| `tools/` | `Data.dat`/`Voice.dat` extractors (KCEJYUGI + LZSS), `.yga` sprites, card database, differential tests, card art addon, arm64 sysroot fetch |
 | `runtime/` | guest CPU and memory, call dispatch, MMX, native CRT implementations |
 | `host/` | Windows and DirectX on SDL2. `hle_game.c` holds game logic changes, `prof.c` a profiler |
 | `tests/` | translated LZSS test and the differential-test library |
