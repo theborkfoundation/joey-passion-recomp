@@ -24,11 +24,27 @@ static void hle_game_mask(CPU *ctx) {
     RET_CDECL(ctx);
 }
 
+/* Some unpacked builds of Joey_Pc.exe route imported API calls through a small call-site resolver in an
+ * appended PE section (0xc23118): it looks up the call's return address in a table at 0xc23144 (0x5b entries)
+ * and jumps to the function pointer in the parallel IAT-slot table. Emulate it natively and dispatch to the
+ * patched host import thunk. */
+static void hle_call_resolver(CPU *ctx) {
+    uint32_t ret = RD32(ctx->esp);
+    for (uint32_t i = 0; i < 0x5bu; i++) {
+        if (RD32(0xc23144u + 4u * i) != ret) continue;
+        uint32_t slot = RD32(0xc23144u + 4u * (i + 0x5bu));
+        x86_call(ctx, RD32(slot));
+        return;
+    }
+    x86_fatal("call-site resolver: unknown return address", ret);
+}
+
 static void hle_text_field(CPU *ctx);
 void hle_game_register(void) {
     x86_register(0x5bedd0u, hle_owns_foreign_card);
     x86_register(0x5bea40u, hle_game_mask);
     x86_register(0x44e900u, hle_text_field);
+    x86_register(0xc23118u, hle_call_resolver);
 }
 
 /* 0x44e900: the shared text-field routine (runs only while a field is focused) -> scripted input hook */

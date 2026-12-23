@@ -14,7 +14,7 @@ from capstone import Cs, CS_ARCH_X86, CS_MODE_32, CS_GRP_JUMP, CS_GRP_CALL, CS_G
 from capstone import x86 as X
 
 JUNK = {"in", "out", "cli", "sti", "into", "retf", "lcall", "ljmp", "les", "lds", "hlt", "insb", "insd",
-        "outsb", "outsd", "arpl", "bound", "iretd", "int1", "salc", "aaa", "aas", "daa", "das", "aam", "aad",
+        "outsb", "outsd", "arpl", "bound", "iretd", "int1", "salc", "aam", "aad",
         "int", "sldt", "str", "lgdt", "sgdt", "lidt", "sidt"}
 FULL = {**{r: r for r in ("eax","ecx","edx","ebx","esp","ebp","esi","edi")},
         **{k: "e" + k[0] + "x" for k in ("al","ah","ax","cl","ch","cx","dl","dh","dx","bl","bh","bx")},
@@ -113,7 +113,7 @@ def walk(f):
                 op = ops[0]
                 if op.type == X.X86_OP_IMM:
                     if in_text(op.imm): calls.add(op.imm)
-                    else: junk = True
+                    elif not (base <= op.imm < base + pe.OPTIONAL_HEADER.SizeOfImage): junk = True
                 elif op.type == X.X86_OP_MEM and not op.mem.base and not op.mem.index and \
                         imports.get(op.mem.disp, "") in NORETURN_IMPORTS:
                     break
@@ -213,7 +213,7 @@ while True:
 # level 3: data pointers. Prefer runs of >=2 consecutive code pointers (vtables/fn tables).
 data_ptrs = collections.Counter()
 for s in pe.sections:
-    if s.Name.startswith(b".text"): continue
+    if s.Name.rstrip(b"\0") not in (b".rdata", b".data"): continue
     lo, hi = base + s.VirtualAddress, base + s.VirtualAddress + min(s.SizeOfRawData, s.Misc_VirtualSize)
     run = []
     for a in range(lo, hi - 3, 4):

@@ -311,6 +311,23 @@ class Lifter:
             o("df = 0;")
         elif mn in ("clc", "stc", "cmc"):
             o({"clc": "cf = 0;", "stc": "cf = 1;", "cmc": "cf = !cf;"}[mn])
+        elif mn in ("daa", "das"):
+            o(f"{{ uint32_t a = eax & 0xff, old_a = a, old_cf = cf; cf = 0;")
+            if mn == "daa":
+                o("  if ((a & 0x0f) > 9) { a += 6; cf = old_cf || a > 0xff; }")
+                o("  if (old_a > 0x99 || old_cf) { a = (a + 0x60) & 0xff; cf = 1; }")
+            else:
+                o("  if ((a & 0x0f) > 9) { cf = old_cf || a < 6; a = (a - 6) & 0xff; }")
+                o("  if (old_a > 0x99 || old_cf) { a = (a - 0x60) & 0xff; cf = 1; }")
+            o("  a &= 0xff; eax = (eax & 0xffffff00u) | a;")
+            o("  zf = a == 0; sf = (a >> 7) & 1; pf = PARITY(a); }")
+        elif mn in ("aaa", "aas"):
+            o(f"{{ uint32_t ax = eax & 0xffff, al = ax & 0xff;")
+            if mn == "aaa":
+                o("  if ((al & 0x0f) > 9) { ax = (ax + 0x106) & 0xffff; cf = 1; } else cf = 0;")
+            else:
+                o("  if ((al & 0x0f) > 9) { ax = (ax - 0x106) & 0xffff; cf = 1; } else cf = 0;")
+            o("  ax = (ax & 0xff00u) | (ax & 0x0fu); eax = (eax & 0xffff0000u) | ax; }")
         elif mn in ("stosb", "stosw", "stosd", "rep stosb", "rep stosw", "rep stosd",
                     "movsb", "movsw", "movsd", "rep movsb", "rep movsw", "rep movsd") and (mn != "movsd" or not ops or ops[0].type == X.X86_OP_MEM):
             rep = mn.startswith("rep ")
@@ -414,6 +431,23 @@ class Lifter:
             return out, False
         elif mn == "jecxz":
             o(f"if (ecx == 0) goto L_{ops[0].imm:x};")
+        elif mn in ("loop", "loope", "loopne"):
+            t = ops[0].imm
+            cond = {"loop": "ecx != 0", "loope": "ecx != 0 && zf", "loopne": "ecx != 0 && !zf"}[mn]
+            if t in self.cur_addrs:
+                o(f"{{ ecx--; if ({cond}) goto L_{t:x}; }}")
+            elif t in self.func_starts and t != f:
+                o(f"{{ ecx--; if ({cond}) {{ SPILL; SPILLF; f_{t:x}_or_call(ctx, 0x{t:x}u); return; }} }}")
+            else:
+                o(f"ecx--; x86_fatal(\"{mn} outside function\", 0x{ins.address:x}u);")
+        elif mn == "enter":
+            size = ops[0].imm & 0xffff
+            level = ops[1].imm & 31
+            o(f"{{ uint32_t frame; esp -= 4; WR32(esp, ebp); frame = esp;")
+            if level > 0:
+                o(f"  for (uint32_t i = 1; i < {level}; i++) {{ ebp -= 4; esp -= 4; WR32(esp, RD32(ebp)); }}")
+                o("  esp -= 4; WR32(esp, frame);")
+            o(f"  ebp = frame; esp -= {size}; }}")
         elif mn.startswith("j") and mn[1:] in COND:
             t = ops[0].imm
             if t in self.func_starts and t != f:
@@ -669,6 +703,7 @@ class Lifter:
     def lift_function(self, f):
         addrs, labels = self.body(f)
         addr_set = set(addrs)
+        self.cur_addrs = addr_set
         # pre-pass: fallthrough into a non-adjacent emitted address needs a label
         for i, a in enumerate(addrs):
             ins = self.insn(a)
