@@ -104,11 +104,11 @@ packaging/package-portmaster.sh --no-build
 ```
 
 Outputs `dist/joey-portmaster/` and `dist/joey-portmaster.zip`. The zip contains the PortMaster launcher
-`Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh` and a `joey/` folder (`joey`, `joey.ini`, `fonts/Arimo.ttf`,
+`Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh` and a `joey/` folder (`joey`, `fonts/Arimo.ttf`,
 licenses). No game data is included. On the device, extract the zip to the PortMaster `ports/` directory and copy
 your game files into `ports/joey/gamedata/` (`Joey_Pc.exe`, `Data.dat`, `Voice.dat`; `Region.dat` is optional).
-The bundled `joey.ini` maps a gamepad through PortMaster's `gptokeyb2` (A/B click, right stick moves the cursor,
-D-pad/left stick arrows, L1/R1 scroll).
+The recompiled game reads the gamepad directly through SDL; `gptokeyb2` is launched without a mapping
+profile, only for the Select+Start exit hotkey.
 
 ## Controls
 
@@ -156,7 +156,7 @@ Then use `build/Data_anime.dat` as `Data.dat`.
 | `tools/` | `Data.dat`/`Voice.dat` extractors (KCEJYUGI + LZSS), `.yga` sprites, card database, differential tests, card art addon, arm64 sysroot fetch |
 | `runtime/` | guest CPU and memory, call dispatch, MMX, native CRT implementations |
 | `host/` | Windows and DirectX on SDL2. `hle_game.c` holds game logic changes, `prof.c` a profiler |
-| `packaging/` | PortMaster launcher, gptokeyb2 profile and zip packager (`dist/joey-portmaster.zip`) |
+| `packaging/` | PortMaster launcher and zip packager (`dist/joey-portmaster.zip`) |
 | `tests/` | translated LZSS test and the differential-test library |
 
 ## Known limitations

@@ -32,7 +32,9 @@ chmod +x "$GAMEDIR/joey"
 
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 
-$GPTOKEYB2 "joey" -c "./joey.ini" &
+# The recompiled game reads the gamepad directly through SDL; gptokeyb2 only
+# provides the Select+Start exit hotkey.
+$GPTOKEYB2 "joey" &
 pm_platform_helper "$GAMEDIR/joey"
 ./joey "$@" "$GAMEDIR/gamedata"
 

@@ -6,7 +6,7 @@
 #
 # The package contains only:
 #   Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh
-#   joey/ (joey, joey.ini, fonts/, licenses/)
+#   joey/ (joey, fonts/, licenses/)
 #
 # No game data is included. Put your own game files in
 # ports/joey/gamedata/ (Joey_Pc.exe, Data.dat, Voice.dat, and optionally
@@ -50,12 +50,11 @@ done
 
 cp "$ROOT/assets/fonts/Arimo.ttf" "$OUT/joey/fonts/Arimo.ttf"
 cp "$ROOT/packaging/portmaster/Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh" "$OUT/Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh"
-cp "$ROOT/packaging/portmaster/joey.ini" "$OUT/joey/joey.ini"
 cp "$ROOT/assets/fonts/OFL-Arimo.txt" "$OUT/joey/licenses/LICENSE.Arimo.txt"
 cp "$ROOT/LICENSE" "$OUT/joey/licenses/LICENSE.joey-passion-recomp.txt"
 
 bash -n "$OUT/Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh"
-for f in "Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh" joey/joey joey/joey.ini \
+for f in "Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh" joey/joey \
          joey/fonts/Arimo.ttf joey/licenses/LICENSE.Arimo.txt \
          joey/licenses/LICENSE.joey-passion-recomp.txt; do
     [ -f "$OUT/$f" ] || { echo "error: staged package missing $f" >&2; exit 1; }
@@ -63,7 +62,7 @@ done
 [ "$(find "$OUT" -mindepth 1 -maxdepth 1 | wc -l)" -eq 2 ] || {
     echo "error: package should contain only the .sh file and joey/" >&2; exit 1;
 }
-! grep -q $'\r' "$OUT/Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh" "$OUT/joey/joey.ini"
+! grep -q $'\r' "$OUT/Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh"
 
 python3 - "$OUT" "$ZIP" <<'PY'
 import os
