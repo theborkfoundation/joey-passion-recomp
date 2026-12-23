@@ -11,6 +11,7 @@
 # ---- generated from the user's copy (translated Konami code / extracted assets) ----
 /build/
 /work/
+/dist/
 /.sysroot-arm64/
 screen.bmp
 

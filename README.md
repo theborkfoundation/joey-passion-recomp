@@ -95,6 +95,21 @@ The default target matches Ubuntu 24.04 (glibc 2.39). On the arm64 target, insta
 (`libsdl2-2.0-0` and `libsdl2-ttf-2.0-0` on Debian/Ubuntu) and run `build/arm64/joey game` with the game files
 in `game/` (or pass another game directory).
 
+### PortMaster package (arm64)
+
+```sh
+make -j10 portmaster        # builds build/arm64/joey and runs packaging/package-portmaster.sh
+# or, to reuse an existing arm64 build:
+packaging/package-portmaster.sh --no-build
+```
+
+Outputs `dist/joey-portmaster/` and `dist/joey-portmaster.zip`. The zip contains the PortMaster launcher
+`Yu-Gi-Oh! Power of Chaos - Joey the Passion.sh` and a `joey/` folder (`joey`, `joey.ini`, `fonts/Arimo.ttf`,
+licenses). No game data is included. On the device, extract the zip to the PortMaster `ports/` directory and copy
+your game files into `ports/joey/gamedata/` (`Joey_Pc.exe`, `Data.dat`, `Voice.dat`; `Region.dat` is optional).
+The bundled `joey.ini` maps a gamepad through PortMaster's `gptokeyb2` (A/B click, right stick moves the cursor,
+D-pad/left stick arrows, L1/R1 scroll).
+
 ## Controls
 
 You play with mouse and keyboard as on the original PC game. A connected gamepad moves the cursor and clicks.
@@ -141,6 +156,7 @@ Then use `build/Data_anime.dat` as `Data.dat`.
 | `tools/` | `Data.dat`/`Voice.dat` extractors (KCEJYUGI + LZSS), `.yga` sprites, card database, differential tests, card art addon, arm64 sysroot fetch |
 | `runtime/` | guest CPU and memory, call dispatch, MMX, native CRT implementations |
 | `host/` | Windows and DirectX on SDL2. `hle_game.c` holds game logic changes, `prof.c` a profiler |
+| `packaging/` | PortMaster launcher, gptokeyb2 profile and zip packager (`dist/joey-portmaster.zip`) |
 | `tests/` | translated LZSS test and the differential-test library |
 
 ## Known limitations

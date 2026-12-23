@@ -36,7 +36,7 @@ LIFTED_O := $(patsubst $(OUT)/%.c,$(OUT)/obj/%.o,$(LIFTED_C))
 CROSS_LIFTED_O := $(patsubst $(OUT)/%.c,$(CROSS_OUT)/obj/%.o,$(LIFTED_C))
 RUNTIME  := runtime/x86rt.c runtime/hle_crt.c
 
-.PHONY: lift funcs test-lzss host run difftest difftest-lib difftrace arm64 sysroot
+.PHONY: lift funcs test-lzss host run difftest difftest-lib difftrace arm64 sysroot portmaster package-portmaster
 
 funcs: work/exe/funcs.json
 work/exe/funcs.json: game/Joey_Pc.exe tools/lifter/funcs.py
@@ -98,3 +98,6 @@ $(CROSS_OUT)/joey: $(HOST_SRC) host/host.h $(OUT)/imports.h $(RUNTIME) $(CROSS_L
 	@mkdir -p $(dir $@)
 	$(CROSS_CC) $(CROSS_CFLAGS) -Ihost -o $@ $(HOST_SRC) $(RUNTIME) $(CROSS_LIFTED_O) $(CROSS_PKG_LIBS) -lm
 arm64: $(CROSS_OUT)/joey
+portmaster: $(CROSS_OUT)/joey
+	packaging/package-portmaster.sh --no-build
+package-portmaster: portmaster
